@@ -393,6 +393,20 @@
     .m-close { position: absolute; top: 0.75rem; right: 0.75rem; z-index: 10; background: var(--blue); border: 1px solid var(--border); color: var(--text); font-family: 'Space Mono', monospace; font-size: 0.52rem; letter-spacing: 0.08em; padding: 0.3rem 0.85rem; cursor: pointer; transition: background 0.2s; }
     .m-close:hover { background: rgba(255,255,255,0.15); }
 
+    /* ══ SCROLL VIDEO BG ══ */
+    #scroll-video-wrap {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      overflow: hidden;
+    }
+    #scroll-video {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+      opacity: 0.22;
+      filter: contrast(1.1);
+      mix-blend-mode: screen;
+    }
+    /* Everything above the video */
+    nav, section, footer, .ticker-wrap { position: relative; z-index: 2; }
+
     /* ══ ANIMATIONS ══ */
     @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -420,6 +434,11 @@
 </head>
 
 <body>
+
+  <!-- SCROLL-DRIVEN VIDEO BACKGROUND -->
+  <div id="scroll-video-wrap">
+    <video id="scroll-video" data-src="https://res.cloudinary.com/ddag6l8pj/video/upload/q_auto/v1781104292/0610_1_lprdon.mp4" preload="auto" muted playsinline></video>
+  </div>
 
   <!-- NAV -->
   <nav>
@@ -686,9 +705,7 @@
           <div class="about-text">
             <p>I think about content the way a film editor thinks about cuts &mdash; <strong>the first frame has to earn the next one</strong>. Every second of attention is given, not taken.</p>
             <p>My work is in AI-powered video and image creation, but what I'm really building is <strong>attention</strong>. I use tools like Kling, ElevenLabs, Runway and Midjourney as creative instruments &mdash; for hooks, visual language and stories that hold.</p>
-            <p>I care about the thinking behind the output — strategy, systems, creative direction, results — not just knowing which button to press to get fancy outputs.
-
-</p>
+            <p>I care about the thinking behind the output &mdash; <strong>strategy, systems, creative direction, results</strong> &mdash; not just knowing which button to press to get fancy outputs.</p>
           </div>
           <div class="tools-stack">
             <div class="tool-row"><span class="t-ico"></span><div><div class="t-name">AI Video</div><div class="t-sub">Kling 3.0 · Runway · Motion Control · Seedance 2.0</div></div></div>
@@ -741,6 +758,36 @@
   </div>
 
   <script>
+    /* Scroll-driven background video.
+       Fetched as a blob so the whole file is in memory — streamed video
+       isn't reliably seekable, which makes scrubbing stutter or fail. */
+    const bgVid = document.getElementById('scroll-video');
+    let targetTime = 0;
+    function updateTarget() {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const frac = max > 0 ? window.scrollY / max : 0;
+      if (bgVid.duration) targetTime = frac * (bgVid.duration - 0.1);
+    }
+    fetch(bgVid.dataset.src)
+      .then(r => r.blob())
+      .then(blob => { bgVid.src = URL.createObjectURL(blob); bgVid.load(); })
+      .catch(() => { bgVid.src = bgVid.dataset.src; });
+    window.addEventListener('scroll', updateTarget, { passive: true });
+    window.addEventListener('resize', updateTarget, { passive: true });
+    bgVid.addEventListener('loadedmetadata', updateTarget);
+    function scrubStep() {
+      if (!bgVid.duration || bgVid.seeking) return;
+      const diff = targetTime - bgVid.currentTime;
+      if (Math.abs(diff) < 0.01) return;
+      /* adaptive: gentle when close (smooth), aggressive when far (no lag) */
+      const k = Math.min(0.55, 0.15 + Math.abs(diff) * 0.08);
+      bgVid.currentTime += diff * k;
+    }
+    /* chain off 'seeked' so the next seek fires as soon as the previous
+       completes — rAF alone lags when individual seeks are slow */
+    bgVid.addEventListener('seeked', scrubStep);
+    (function loop() { scrubStep(); requestAnimationFrame(loop); })();
+
     /* Auto-play visible videos in grid */
     const workVids = document.querySelectorAll('.work-card-video video');
     const vidObs = new IntersectionObserver(entries => {
